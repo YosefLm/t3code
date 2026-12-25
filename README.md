@@ -27,6 +27,24 @@ T3 Code runs the coding agents on your machine and gives them one fast interface
 
 It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
 
+## Disable telemetry and pair a phone on Windows
+
+Choose **Settings → General → Privacy & telemetry → Off**. To enforce this at startup and disable OpenTelemetry export, put these lines in your PowerShell launcher before starting the server.
+
+```powershell
+$env:DO_NOT_TRACK = '1'
+$env:T3CODE_TELEMETRY_TIER = 'off'
+$env:T3CODE_TELEMETRY_ENABLED = 'false'
+$env:T3CODE_OTEL_SDK_DISABLED = 'true'
+$env:OTEL_SDK_DISABLED = 'true'
+```
+
+See [Verify telemetry is off](./TELEMETRY-OFF.md) for the startup log check and separate native mobile settings.
+
+For access before Windows sign-in, enable Tailscale unattended mode and use Task Scheduler to run your launcher **At startup** under your standard user account. Select **Run whether user is logged on or not**. Keep the server on loopback and use [Tailscale Serve](./docs/user/remote-access.md) for private HTTPS.
+
+To pair a phone, run `t3 pair --tailscale --tailscale-serve-port 9443` on the host using the same data directory and HTTPS port as the running server. Replace 9443 if needed. Scan the QR code or paste the value after `Token:` into **Pairing token** and select **Continue**. Keep the token and pairing URL private.
+
 ## What you get
 
 - **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
