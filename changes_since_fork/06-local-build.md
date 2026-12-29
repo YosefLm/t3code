@@ -24,3 +24,41 @@ the Android project.
 
 The Android library archive is a build dependency. Only the signed application
 APK is installable. Keep APKs, credentials and local signing material outside Git.
+
+## Windows native build paths
+
+On this machine the Android SDK's Ninja 1.10.2 failed on deeply nested pnpm
+paths. The errors included a failed mkdir and a build.ninja manifest that was
+still dirty after 100 tries. A separate copy of CMake 3.22.1 with Ninja 1.13.2
+and shorter build paths allowed the affected dependencies to compile.
+
+Point cmake.dir in the generated android/local.properties at the private CMake
+copy. Add the following to the generated root android/build.gradle **before**
+applying expo-root-project. Adjust the staging directory for another checkout.
+
+```groovy
+subprojects { sub ->
+  ['com.android.library', 'com.android.application'].each { id ->
+    sub.plugins.withId(id) {
+      sub.androidComponents.finalizeDsl { cfg ->
+        if (cfg.externalNativeBuild.cmake.path != null) {
+          cfg.externalNativeBuild.cmake.buildStagingDirectory =
+              new File("C:/gits/t3code/apps/mobile/android/.cxx-local", sub.name)
+          cfg.defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=200")
+        }
+      }
+    }
+  }
+}
+```
+
+## Release without shrinking
+
+For this local APK, append the following Gradle properties to the release command
+when skipping the optional R8 optimization step. The APK is larger and retains
+the original class names. Release mode still embeds the JavaScript bundle.
+
+```powershell
+.\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a `
+  '-Pandroid.enableMinifyInReleaseBuilds=false' '-Pandroid.enableShrinkResourcesInReleaseBuilds=false'
+```
