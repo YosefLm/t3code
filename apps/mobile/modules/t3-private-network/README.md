@@ -1,0 +1,56 @@
+# Private networking for T3 on Android
+
+This fork packages tsnet and wireguard-go in one ARM64 executable. Gradle builds it from
+`engine` using Go 1.27.4 or newer. No separate VPN app, root access or Android VPN
+permission is required. Use a custom native build of T3. Expo Go and upstream store
+builds do not include this module.
+
+## Connect
+
+On the new connection screen, open **Private network**. Enter just the hostname
+and port from the pairing URL. Never paste a pairing token into the network fields.
+
+- **Tailscale**. Enter a MagicDNS name and port such as `computer.example.ts.net:9443`.
+  Leave the key blank for browser enrollment, or supply a short-lived single-use auth
+  key. Approve the new node if required by the tailnet. The node identity stays in
+  app-private, non-backed-up storage. Disconnect stops the engine and retains that
+  identity. Revoke it in Tailscale to remove access.
+- **WireGuard**. Use the server's tunnel IPv4 and port. Paste a single peer as JSON.
+  Address is the phone's tunnel IPv4 without a prefix. PrivateKey belongs to the
+  phone. PublicKey belongs to the peer. Use base64 WireGuard keys. Endpoint must
+  be a numeric IP and UDP port. PresharedKey is optional. The existing peer must
+  allow the phone's address and provide a route to the T3 listener. The Windows
+  Tailscale Serve endpoint is not a WireGuard peer.
+
+```json
+{
+  "Address": "10.42.0.2",
+  "PrivateKey": "<phone private key>",
+  "PublicKey": "<server public key>",
+  "Endpoint": "192.0.2.1:51820"
+}
+```
+
+After the TCP probe succeeds, scan a fresh T3 QR for the same host and port.
+T3 authentication and HTTPS certificate validation still apply. Only one route
+is active. Reconnect after app termination or a network change. WireGuard
+profiles are held in memory and must be supplied again. Avoid shared clipboards.
+
+## Maintain the fork
+
+Expo autolinks the module. Two lines in ConnectionsNewRouteScreen mount its
+controls. The single useLegacyPackaging line in app.config.ts lets Android extract
+the executable under nativeLibraryDir. Keep these three lines in their own commit
+when rebasing. Rebuild the native app after changing the module or packaging.
+
+The Go provider registry in engine/main.go maps names to dialers. The controls
+in PrivateNetwork.android.tsx supply provider-specific fields. The Kotlin bridge
+routes React Native OkHttp HTTP and WebSocket requests to the selected endpoint
+using a per-launch secret. Other networking stacks, including standalone WebViews
+and expo/fetch, are outside this integration. The bridge uses React Native's
+global custom client builder hooks. Check for other callers when updating RN.
+
+Run `go test ./...` in engine. After Expo prebuild, run
+`gradlew :t3-private-network:assembleDebug` in apps/mobile/android.
+On an ARM64 phone, disable any external VPN, verify enrollment, pair, load threads,
+reconnect the WebSocket, then disconnect. Repeat with an existing WireGuard peer.
