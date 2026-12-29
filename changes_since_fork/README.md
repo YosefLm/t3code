@@ -1,0 +1,38 @@
+# Changes since the fork
+
+This is the maintenance log for the local T3 Code fork. The starting point was
+`pingdotgg/t3code` at `9f19d7c66`. The latest upstream revision covered here is
+`7650dec80`. The Windows server built at this revision reports version 0.1.18.
+
+| Commit      | Change                                             | Why it exists                                                                 |
+| ----------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `60103f5d8` | [Telemetry guide](01-telemetry.md)                 | Make the opt-out reproducible and verifiable.                                 |
+| `a8597daca` | [Windows startup and pairing](02-windows.md)       | Explain how the host becomes reachable before sign-in.                        |
+| `9ca3c43eb` | [First upstream sync](03-upstream.md#first-sync)   | Bring in upstream through `01eea2b73`.                                        |
+| `873102aa3` | [Second upstream sync](03-upstream.md#second-sync) | Include the next three upstream commits through `7650dec80`.                  |
+| `d4794532e` | [Android network module](04-android-module.md)     | Connect T3 to a private server without a separate phone VPN app.              |
+| `fd1b77ccf` | [Android integration](05-android-integration.md)   | Mount the controls and package the engine with three lines of upstream edits. |
+
+This directory adds documentation only. [Local packaging notes](06-local-build.md)
+distinguish the installable fork from a stock build. Generated files and machine
+settings do not travel with a clone.
+
+## Updating the fork
+
+Start with a clean working tree. Fetch upstream and inspect the incoming commits.
+The local branch `fork/upstream-base` contains the fork documentation and upstream
+merges before the Android patches. Keep the module and its integration separate.
+
+```sh
+git fetch upstream main
+git log --oneline fork/upstream-base..upstream/main
+git diff --stat fork/upstream-base main
+git log --first-parent --oneline upstream/main..main
+```
+
+For a published branch, merge upstream into the base branch, then merge the base
+into main. For a private patch series, replay the Android and documentation commits
+on the updated base. Check the [integration points](05-android-integration.md),
+rerun the module tests and build a new APK. Record the new base, any changed
+commit IDs and the reason for each new fork patch here. Keep signing keys,
+device identities and pairing links outside Git.
