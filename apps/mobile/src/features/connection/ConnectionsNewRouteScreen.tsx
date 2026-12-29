@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT } from "gt-react-native";
+import { PrivateNetwork } from "../../../modules/t3-private-network/PrivateNetwork";
 import { Button } from "../../components/ui/Button";
 import { ListRow } from "../../components/ui/ListRow";
 import * as Dialog from "../../components/ui/Dialog";
@@ -287,6 +288,7 @@ function PairingForm({
       >
         <View collapsable={false} className="gap-6.5">
           {signInFirst ? signIn : null}
+          <PrivateNetwork />
           <PairingScanCard
             compact={signInFirst}
             cameraActive={cameraActive}
