@@ -162,7 +162,8 @@ internal class Route(
         super.connect(endpoint, timeout)
         return
       }
-      if (endpoint.port != port) throw IOException("Port outside private route")
+      // Socket.port is zero before connect. Compare against the configured server.
+      if (endpoint.port != this@Route.port) throw IOException("Port outside private route")
       super.connect(InetSocketAddress("127.0.0.1", local), timeout)
       val original = soTimeout
       soTimeout = 20000
