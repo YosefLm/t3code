@@ -319,6 +319,7 @@ class NodePtyProcess implements PtyAdapter.PtyProcess {
 }
 
 const make = Effect.fn("NodePtyAdapter.make")(function* () {
+  const hostEnvironment = yield* HostProcess.Environment;
   const loadNodePtyModule = yield* NodePtyModuleLoaderRef;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -357,6 +358,9 @@ const make = Effect.fn("NodePtyAdapter.make")(function* () {
       const ptyProcess = yield* Effect.try({
         try: () => {
           const nativeProcess = nodePty.spawn(input.shell, input.args ?? [], {
+            ...(platform === "win32" && hostEnvironment.T3_WINDOWS_CONPTY_DLL === "1"
+              ? { useConptyDll: true }
+              : {}),
             cwd: input.cwd,
             cols: input.cols,
             rows: input.rows,

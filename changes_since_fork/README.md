@@ -38,3 +38,8 @@ on the updated base. Check the [integration points](05-android-integration.md),
 rerun the module tests and build a new APK. Record the new base, any changed
 commit IDs and the reason for each new fork patch here. Keep signing keys,
 device identities and pairing links outside Git.
+
+## Uploads and Windows terminal sessions
+
+The [transport and terminal notes](07-transport-and-terminal.md) describe
+the private upload client and the opt-in Windows ConPTY configuration.
