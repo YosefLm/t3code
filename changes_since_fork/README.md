@@ -4,14 +4,15 @@ This is the maintenance log for the local T3 Code fork. The starting point was
 `pingdotgg/t3code` at `9f19d7c66`. The latest upstream revision covered here is
 `7650dec80`. The Windows server built at this revision reports version 0.1.18.
 
-| Commit      | Change                                             | Why it exists                                                                 |
-| ----------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `60103f5d8` | [Telemetry guide](01-telemetry.md)                 | Make the opt-out reproducible and verifiable.                                 |
-| `a8597daca` | [Windows startup and pairing](02-windows.md)       | Explain how the host becomes reachable before sign-in.                        |
-| `9ca3c43eb` | [First upstream sync](03-upstream.md#first-sync)   | Bring in upstream through `01eea2b73`.                                        |
-| `873102aa3` | [Second upstream sync](03-upstream.md#second-sync) | Include the next three upstream commits through `7650dec80`.                  |
-| `d4794532e` | [Android network module](04-android-module.md)     | Connect T3 to a private server without a separate phone VPN app.              |
-| `fd1b77ccf` | [Android integration](05-android-integration.md)   | Mount the controls and package the engine with three lines of upstream edits. |
+| Commit      | Change                                                               | Why it exists                                                                 |
+| ----------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `60103f5d8` | [Telemetry guide](01-telemetry.md)                                   | Make the opt-out reproducible and verifiable.                                 |
+| `a8597daca` | [Windows startup and pairing](02-windows.md)                         | Explain how the host becomes reachable before sign-in.                        |
+| `9ca3c43eb` | [First upstream sync](03-upstream.md#first-sync)                     | Bring in upstream through `01eea2b73`.                                        |
+| `873102aa3` | [Second upstream sync](03-upstream.md#second-sync)                   | Include the next three upstream commits through `7650dec80`.                  |
+| `d4794532e` | [Android network module](04-android-module.md)                       | Connect T3 to a private server without a separate phone VPN app.              |
+| `fd1b77ccf` | [Android integration](05-android-integration.md)                     | Mount the controls and package the engine with three lines of upstream edits. |
+| `2c9e51e2b` | [WireGuard .conf import](04-android-module.md#wireguard-file-import) | Read an Android file without pasting the private key into the app.            |
 
 This directory adds documentation only. [Local packaging notes](06-local-build.md)
 distinguish the installable fork from a stock build. Generated files and machine

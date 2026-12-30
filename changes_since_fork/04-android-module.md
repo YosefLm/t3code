@@ -26,3 +26,14 @@ Keep endpoint selection in the bridge and provider secrets out of logs.
 The module targets ARM64 and React Native's OkHttp hooks. WebViews and other
 HTTP stacks can bypass these hooks. Recheck them after a React Native upgrade.
 Build success and the Go tests do not prove that a phone can enroll or pair.
+
+## WireGuard file import
+
+The Android controls also accept a single-peer WireGuard .conf file. Android's
+document picker grants access to a content URI. Kotlin reads up to 16 KiB
+directly through the content resolver and passes the profile to the engine
+without displaying the private key. The parser in `engine/conf.go` checks
+AllowedIPs against the requested T3 host and narrows the route to that host.
+Hooks and unknown options are rejected. The JSON path remains available.
+Both formats have a two-peer round-trip test. This patch stays inside the
+module and requires no further upstream integration changes.
