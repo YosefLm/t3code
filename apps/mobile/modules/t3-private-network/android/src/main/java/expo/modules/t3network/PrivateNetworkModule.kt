@@ -5,7 +5,6 @@ import android.net.Uri
 import android.net.ConnectivityManager
 import com.facebook.react.modules.network.CustomClientBuilder
 import com.facebook.react.modules.network.NetworkingModule
-import com.facebook.react.modules.websocket.WebSocketModule
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -17,6 +16,13 @@ import okhttp3.Dns
 import org.json.JSONObject
 
 class PrivateNetworkModule : Module() {
+  companion object {
+    @Volatile var socketRoute: CustomClientBuilder? = null
+      private set
+  }
+
+  private fun savedTarget() = File(requireNotNull(appContext.reactContext).noBackupFilesDir, "t3-tail-target")
+
   @Volatile private var engine: Process? = null
   @Volatile private var active = ""
 
@@ -25,7 +31,21 @@ class PrivateNetworkModule : Module() {
     AsyncFunction("connect") { provider: String, target: String, profile: String ->
       start(provider, target, profile)
     }
-    AsyncFunction("disconnect") { stop() }
+    AsyncFunction("restore") {
+      synchronized(this@PrivateNetworkModule) {
+        val file = savedTarget()
+        if (status().isEmpty() && file.isFile) {
+          start("tailscale", file.readText(), "", restoring = true)
+        }
+      }
+    }
+    AsyncFunction("disconnect") {
+      synchronized(this@PrivateNetworkModule) {
+        stop()
+        val file = savedTarget()
+        check(!file.exists() || file.delete())
+      }
+    }
     AsyncFunction("connectFile") { target: String, location: String ->
       val uri = Uri.parse(location)
       require(uri.scheme == "content")
@@ -54,14 +74,14 @@ class PrivateNetworkModule : Module() {
   private fun stop() {
     if (engine == null) return
     NetworkingModule.setCustomClientBuilder(null)
-    WebSocketModule.setCustomClientBuilder(null)
+    socketRoute = null
     engine?.destroy()
     engine = null
     active = ""
   }
 
   @Synchronized
-  private fun start(provider: String, target: String, profile: String) {
+  private fun start(provider: String, target: String, profile: String, restoring: Boolean = false) {
     val context = requireNotNull(appContext.reactContext)
     val uri = URI("https://$target")
     val host = requireNotNull(uri.host)
@@ -90,6 +110,7 @@ class PrivateNetworkModule : Module() {
       val reader = child.inputStream.bufferedReader()
       var response = reader.readLine() ?: throw IOException()
       if (provider == "tailscale" && response.startsWith("LOGIN ")) {
+        check(!restoring)
         val uri = Uri.parse(response.removePrefix("LOGIN "))
         require(uri.scheme == "https" && uri.host == "login.tailscale.com" && uri.userInfo == null)
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -98,7 +119,13 @@ class PrivateNetworkModule : Module() {
       val port = response.toIntOrNull() ?: throw IOException()
       val route = Route(host, uri.port, port, secret)
       NetworkingModule.setCustomClientBuilder(route)
-      WebSocketModule.setCustomClientBuilder(route)
+      socketRoute = route
+      val file = savedTarget()
+      if (provider == "tailscale") {
+        if (!restoring) file.writeText(target)
+      } else {
+        check(!file.exists() || file.delete())
+      }
       active = "$provider · $target"
     } catch (e: Exception) {
       stop()

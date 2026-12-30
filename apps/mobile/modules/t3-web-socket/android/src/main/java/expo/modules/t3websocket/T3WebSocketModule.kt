@@ -25,6 +25,7 @@ class T3WebSocketModule : Module() {
 
     OnCreate {
       WebSocketModule.setCustomClientBuilder { builder ->
+        expo.modules.t3network.PrivateNetworkModule.socketRoute?.apply(builder)
         builder
           .dispatcher(dispatcher)
           // OkHttp stops counting this once the socket opens.
