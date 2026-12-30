@@ -5938,6 +5938,7 @@
   "ce40c21be0818962": "トレース ID をコピーします",
   "c084c4ddc415080e": ["トレース ID ", ["traceId"], " をコピー"],
   "5cfe84c84ebab779": [["environment"], " に接続"],
+  "87eceebd61ac33c9": "T3 とペアリング",
   "063bcb497a48e505": [["environment"], " の設定 → 共有とアクセス、または `t3 auth pairing create` でペアリングコードを作成し、ここに入力してください。"],
   "7faad0b047fe4aa9": "QR コードをスキャン",
   "5aecefdf7630f733": "タップしてスキャン",

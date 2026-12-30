@@ -5234,6 +5234,7 @@
   "ce40c21be0818962": "추적 ID를 복사합니다",
   "c084c4ddc415080e": ["추적 ID ", ["traceId"], " 복사"],
   "5cfe84c84ebab779": [["environment"], "에 연결"],
+  "87eceebd61ac33c9": "T3와 페어링",
   "063bcb497a48e505": [["environment"], "의 설정 → 공유 및 액세스에서 또는 `t3 auth pairing create`로 페어링 코드를 만든 다음 여기에 입력하세요."],
   "7faad0b047fe4aa9": "QR 코드 스캔",
   "5aecefdf7630f733": "탭하여 스캔",

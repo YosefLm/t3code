@@ -5902,6 +5902,7 @@
   "ce40c21be0818962": "Copia o ID do trace",
   "c084c4ddc415080e": ["Copiar ID do trace ", ["traceId"]],
   "5cfe84c84ebab779": ["Conectar a ", ["environment"]],
+  "87eceebd61ac33c9": "Parear com o T3",
   "063bcb497a48e505": ["Crie um código de pareamento em ", ["environment"], ", em Configurações → Compartilhamento e acesso ou com `t3 auth pairing create`, e insira-o aqui."],
   "7faad0b047fe4aa9": "Escanear QR code",
   "5aecefdf7630f733": "Toque para escanear",
