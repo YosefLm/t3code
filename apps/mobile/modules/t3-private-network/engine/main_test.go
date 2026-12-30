@@ -20,6 +20,12 @@ import (
 )
 
 func TestWireRoundTrip(t *testing.T) {
+	for _, format := range []string{"json", "conf"} {
+		t.Run(format, func(t *testing.T) { wireRoundTrip(t, format) })
+	}
+}
+
+func wireRoundTrip(t *testing.T, format string) {
 	makeKey := func() *ecdh.PrivateKey {
 		k, err := ecdh.X25519().GenerateKey(rand.Reader)
 		if err != nil {
@@ -65,6 +71,9 @@ func TestWireRoundTrip(t *testing.T) {
 	}()
 	b64 := base64.StdEncoding.EncodeToString
 	profile, _ := json.Marshal(peerConfig{Address: "10.42.0.2", PrivateKey: b64(client.Bytes()), PublicKey: b64(server.PublicKey().Bytes()), Endpoint: "127.0.0.1:" + port})
+	if format == "conf" {
+		profile = []byte(fmt.Sprintf("[Interface]\r\nAddress = 10.42.0.2/32, fd00::2/128\r\nPrivateKey = %s\r\nDNS = 1.1.1.1\r\nMTU = 1320\r\n[Peer]\r\nPublicKey = %s\r\nEndpoint = 127.0.0.1:%s\r\nAllowedIPs = 10.42.0.0/24, ::/0 # test\r\nPersistentKeepalive = 15\r\n", b64(client.Bytes()), b64(server.PublicKey().Bytes()), port))
+	}
 	dialer, stop, err := providers["wireguard"](context.Background(), string(profile), addr.String())
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +112,28 @@ func TestRejectBadSecret(t *testing.T) {
 	}()
 	a.Write(make([]byte, 64))
 	<-done
+}
+
+func TestConfLimits(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	conf := "[Interface]\nAddress=10.1.0.2/24\nPrivateKey=" + key + "\n[Peer]\nPublicKey=" + key + "\nPresharedKey=" + key + "\nEndpoint=192.0.2.1:1234\nAllowedIPs=10.1.0.0/24\n"
+	ctx := context.Background()
+	for _, extra := range []string{"[Peer]\n", "PostUp = echo hello", "PublicKey=another", "AllowedIPs=bad", "PersistentKeepalive=65536"} {
+		if _, err := parseConf(ctx, conf+extra, "10.1.0.1"); err == nil {
+			t.Errorf("accepted %s", extra)
+		}
+	}
+	if _, err := parseConf(ctx, conf, "10.2.0.1"); err == nil {
+		t.Error("accepted excluded destination")
+	}
+	p, err := parseConf(ctx, conf, "10.1.0.1")
+	if err != nil || p.PresharedKey != key {
+		t.Fatal("profile rejected")
+	}
+	cfg, _, err := ipc(p, "10.1.0.1")
+	if err != nil || !strings.Contains(cfg, "allowed_ip=10.1.0.1/32\n") {
+		t.Error("route not restricted")
+	}
 }
 func TestInvalidProfile(t *testing.T) {
 	for _, host := range []string{"example.com", "10.1.1.1"} {

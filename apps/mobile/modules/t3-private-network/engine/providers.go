@@ -35,7 +35,11 @@ func tail(ctx context.Context, key, _ string) (dial, func(), error) {
 	return s.Dial, func() { s.Close() }, nil
 }
 
-type peerConfig struct{ Address, PrivateKey, PublicKey, Endpoint, PresharedKey string }
+type peerConfig struct {
+	Address, PrivateKey, PublicKey, Endpoint, PresharedKey string
+	Keepalive                                              string `json:"-"`
+	MTU                                                    int    `json:"-"`
+}
 
 func ipc(p peerConfig, host string) (string, netip.Addr, error) {
 	bad := errors.New("invalid peer")
@@ -57,18 +61,30 @@ func ipc(p peerConfig, host string) (string, netip.Addr, error) {
 		}
 		result += fmt.Sprintf("%s=%x\n", field.name, b)
 	}
-	return result + "endpoint=" + p.Endpoint + "\nallowed_ip=" + dst.String() + "/32\npersistent_keepalive_interval=25\n", local, nil
+	if p.Keepalive == "" {
+		p.Keepalive = "25"
+	}
+	return result + "endpoint=" + p.Endpoint + "\nallowed_ip=" + dst.String() + "/32\npersistent_keepalive_interval=" + p.Keepalive + "\n", local, nil
 }
-func wire(_ context.Context, profile, host string) (dial, func(), error) {
+func wire(ctx context.Context, profile, host string) (dial, func(), error) {
 	var p peerConfig
-	if err := json.Unmarshal([]byte(profile), &p); err != nil {
+	if !strings.HasPrefix(strings.TrimSpace(profile), "{") {
+		var err error
+		p, err = parseConf(ctx, profile, host)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else if err := json.Unmarshal([]byte(profile), &p); err != nil {
 		return nil, nil, err
 	}
 	cfg, local, err := ipc(p, host)
 	if err != nil {
 		return nil, nil, err
 	}
-	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{local}, nil, 1280)
+	if p.MTU == 0 {
+		p.MTU = 1280
+	}
+	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{local}, nil, p.MTU)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -26,6 +26,24 @@ class PrivateNetworkModule : Module() {
       start(provider, target, profile)
     }
     AsyncFunction("disconnect") { stop() }
+    AsyncFunction("connectFile") { target: String, location: String ->
+      val uri = Uri.parse(location)
+      require(uri.scheme == "content")
+      val resolver = requireNotNull(appContext.reactContext).contentResolver
+      val profile = requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { reader ->
+        val buffer = CharArray(16385)
+        var count = 0
+        while (count < buffer.size) {
+          val n = reader.read(buffer, count, buffer.size - count)
+          if (n < 0) break
+          count += n
+        }
+        require(count in 1..16384)
+        String(buffer, 0, count).removePrefix("\uFEFF").trim()
+      }
+      require(profile.toByteArray().size <= 16384 && !profile.startsWith("{"))
+      start("wireguard", target, profile)
+    }
     Function("status") { status() }
     OnDestroy { engine?.destroy(); stop() }
   }

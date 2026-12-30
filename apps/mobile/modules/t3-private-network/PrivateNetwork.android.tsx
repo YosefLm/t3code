@@ -12,6 +12,7 @@ type Tunnel = {
   status(): string;
   connect(provider: Provider, target: string, profile: string): Promise<void>;
   disconnect(): Promise<void>;
+  connectFile(target: string, uri: string): Promise<void>;
 };
 
 export function PrivateNetwork() {
@@ -27,6 +28,30 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
   const [provider, setProvider] = useState<Provider>("tailscale");
   const [target, setTarget] = useState("");
   const [profile, setProfile] = useState("");
+  const [file, setFile] = useState<{ name: string; uri: string } | null>(null);
+  const [fileError, setFileError] = useState(false);
+  async function pickFile() {
+    setFileError(false);
+    setFailed(false);
+    try {
+      const { getDocumentAsync } = await import("expo-document-picker");
+      const result = await getDocumentAsync({
+        type: "*/*",
+        multiple: false,
+        copyToCacheDirectory: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (!asset || !/\.conf$/i.test(asset.name) || (asset.size ?? 0) > 16384) {
+        setFileError(true);
+        return;
+      }
+      setProfile("");
+      setFile({ name: asset.name, uri: asset.uri });
+    } catch {
+      setFileError(true);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -35,7 +60,9 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
     setFailed(false);
     try {
       if (active) await tunnel.disconnect();
+      else if (provider === "wireguard" && file) await tunnel.connectFile(target.trim(), file.uri);
       else await tunnel.connect(provider, target.trim(), profile.trim());
+      setFile(null);
       setOpen(false);
     } catch {
       setFailed(true);
@@ -54,6 +81,8 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
         disabled={busy}
         onPress={() => {
           setOpen(!open);
+          setFile(null);
+          setFileError(false);
           setProfile("");
           setFailed(false);
           setActive(tunnel.status());
@@ -70,6 +99,8 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
                 tone={provider === id ? "primary" : "secondary"}
                 onPress={() => {
                   setProvider(id as Provider);
+                  setFile(null);
+                  setFileError(false);
                   setProfile("");
                   setTarget("");
                   setFailed(false);
@@ -88,29 +119,59 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
             autoCapitalize="none"
             onChangeText={setTarget}
           />
-          <ConnectionFormField
-            label={
-              provider === "tailscale"
-                ? gt`Tailscale auth key (leave blank for browser sign-in)`
-                : gt`WireGuard peer JSON`
-            }
-            secureTextEntry
-            autoComplete="off"
-            autoCorrect={false}
-            autoCapitalize="none"
-            value={profile}
-            editable={!busy}
-            onChangeText={setProfile}
-          />
           {provider === "wireguard" ? (
-            <AppText selectable>
-              {JSON.stringify({
-                Address: "10.0.0.2",
-                PrivateKey: "…",
-                PublicKey: "…",
-                Endpoint: "192.0.2.1:51820",
-              })}
-            </AppText>
+            <>
+              <Button
+                tone="secondary"
+                label={gt`Import WireGuard .conf`}
+                disabled={busy}
+                onPress={() => void pickFile()}
+              />
+              {file ? (
+                <>
+                  <AppText>{file.name}</AppText>
+                  <Button
+                    tone="text"
+                    label={gt`Remove file`}
+                    disabled={busy}
+                    onPress={() => {
+                      setFile(null);
+                      setFileError(false);
+                      setFailed(false);
+                    }}
+                  />
+                </>
+              ) : null}
+              {fileError ? <AppText>{gt`Choose a .conf file up to 16 KB.`}</AppText> : null}
+            </>
+          ) : null}
+          {!file ? (
+            <>
+              <ConnectionFormField
+                label={
+                  provider === "tailscale"
+                    ? gt`Tailscale auth key (leave blank for browser sign-in)`
+                    : gt`WireGuard peer JSON`
+                }
+                secureTextEntry
+                autoComplete="off"
+                autoCorrect={false}
+                autoCapitalize="none"
+                value={profile}
+                editable={!busy}
+                onChangeText={setProfile}
+              />
+              {provider === "wireguard" ? (
+                <AppText selectable>
+                  {JSON.stringify({
+                    Address: "10.0.0.2",
+                    PrivateKey: "…",
+                    PublicKey: "…",
+                    Endpoint: "192.0.2.1:51820",
+                  })}
+                </AppText>
+              ) : null}
+            </>
           ) : null}
         </>
       ) : null}
@@ -118,7 +179,8 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
         <Button
           label={busy ? gt`Connecting…` : active ? gt`Disconnect` : gt`Connect`}
           disabled={
-            busy || (!active && (!target.trim() || (provider === "wireguard" && !profile.trim())))
+            busy ||
+            (!active && (!target.trim() || (provider === "wireguard" && !file && !profile.trim())))
           }
           onPress={() => void toggle()}
         />

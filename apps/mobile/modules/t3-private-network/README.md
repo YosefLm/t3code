@@ -15,7 +15,19 @@ and port from the pairing URL. Never paste a pairing token into the network fiel
   key. Approve the new node if required by the tailnet. The node identity stays in
   app-private, non-backed-up storage. Disconnect stops the engine and retains that
   identity. Revoke it in Tailscale to remove access.
-- **WireGuard**. Use the server's tunnel IPv4 and port. Paste a single peer as JSON.
+- **WireGuard**. Enter the T3 server's tunnel IPv4 and TCP port. Choose **Import
+  WireGuard .conf** or paste a single peer as JSON. The picker reads a file up
+  to 16 KiB from Android's document provider at connection time. T3 does not
+  upload it or copy it to the app cache. Select the file again after disconnect.
+
+  A .conf needs one [Interface] with PrivateKey and one IPv4 Address, plus one
+  [Peer] with PublicKey, Endpoint and AllowedIPs covering the T3 address. CIDR
+  addresses, hostname endpoints, PresharedKey, MTU and PersistentKeepalive are
+  supported. Additional IPv6 addresses and DNS entries do not change the
+  IPv4-only app route. Multiple peers, hooks, ListenPort and unknown options
+  are rejected. The UDP endpoint and the T3 TCP address serve different roles.
+
+  For the JSON format, use the following fields.
   Address is the phone's tunnel IPv4 without a prefix. PrivateKey belongs to the
   phone. PublicKey belongs to the peer. Use base64 WireGuard keys. Endpoint must
   be a numeric IP and UDP port. PresharedKey is optional. The existing peer must
