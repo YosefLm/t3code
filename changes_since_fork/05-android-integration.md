@@ -30,7 +30,7 @@ It affects the unused-file check only.
 
 In Add environment, scan the T3 pairing QR first. The Android module reads
 only the HTTPS .ts.net hostname and port from the address field. Tap Sign in
-with Tailscale, complete browser login if prompted, then tap Connect in T3.
+with Tailscale, complete browser login if prompted, then tap Pair with T3.
 The QR token stays in the T3 form. It is never used as a Tailscale key.
 WireGuard or advanced settings opens the .conf importer and manual options.
 The upstream screen passes one prop. Other platforms render the empty fallback.
@@ -45,3 +45,20 @@ profiles and pairing tokens are never written to the route file.
 Upstream added an Android WebSocket builder in the sync through 6cb74ac95.
 Keep the Gradle dependency and the single socketRoute call in T3WebSocket
 together so routing does not replace upstream cancellation or timeouts.
+
+## Pairing over the private route
+
+Expo installs its own global fetch client. It skips the React Native builder,
+so a connected tunnel could still time out fetching the T3 descriptor.
+The mobile liveFetch adapter selects React Native fetch for the active host
+and port only. Other requests keep the usual Expo client. When upgrading
+React Native, verify that Libraries/Network/fetch still exports its original
+implementation and test the descriptor, token exchange and socket on Android.
+
+Pair with T3 submits the same form as the top-right checkmark when both fields
+are present. The user still approves the destination before any token is sent.
+
+The Android socket compares the destination with `this@Route.port`. Inside the
+anonymous Socket subclass, an unqualified `port` reads Socket.getPort(), which
+is zero before connection. This rejected even the correct private destination.
+Check both HTTP and WebSocket connections when changing this guard.

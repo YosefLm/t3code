@@ -113,7 +113,7 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
         </>
       ) : null}
       {active && !open ? (
-        <AppText>{gt`Private network connected. Tap Connect to finish pairing with T3.`}</AppText>
+        <AppText>{gt`Network ready. Scan a fresh QR code, then tap Pair with T3.`}</AppText>
       ) : null}
       <Button
         tone="secondary"

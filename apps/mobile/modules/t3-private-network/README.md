@@ -8,7 +8,7 @@ builds do not include this module.
 ## Connect
 
 In **Add environment**, scan the T3 QR, tap **Sign in with Tailscale**, and
-tap **Connect** after login. For manual setup open **WireGuard or advanced settings**. Enter just the hostname
+tap **Pair with T3** after login. For manual setup open **WireGuard or advanced settings**. Enter just the hostname
 and port from the pairing URL. Never paste a pairing token into the network fields.
 
 - **Tailscale**. Enter a MagicDNS name and port such as `computer.example.ts.net:9443`.
@@ -46,14 +46,13 @@ and port from the pairing URL. Never paste a pairing token into the network fiel
 
 After the TCP probe succeeds, scan a fresh T3 QR for the same host and port.
 T3 authentication and HTTPS certificate validation still apply. Only one route
-is active. Reconnect after app termination or a network change. WireGuard
+is active. Tailscale tries the saved destination on startup. Reconnect manually if the network changes. WireGuard
 profiles are held in memory and must be supplied again. Avoid shared clipboards.
 
 ## Maintain the fork
 
-Expo autolinks the module. Two lines in ConnectionsNewRouteScreen mount its
-controls. The single useLegacyPackaging line in app.config.ts lets Android extract
-the executable under nativeLibraryDir. Keep these three lines in their own commit
+Expo autolinks the module. ConnectionsNewRouteScreen mounts the controls and pairing button. The single useLegacyPackaging line in app.config.ts lets Android extract
+the executable under nativeLibraryDir. Keep integration changes in their own commit
 when rebasing. Rebuild the native app after changing the module or packaging.
 
 The Go provider registry in engine/main.go maps names to dialers. The controls

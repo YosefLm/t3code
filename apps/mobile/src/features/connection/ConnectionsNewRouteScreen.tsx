@@ -289,6 +289,15 @@ function PairingForm({
         <View collapsable={false} className="gap-6.5">
           {signInFirst ? signIn : null}
           <PrivateNetwork host={hostInput} />
+          {codeInput.trim() && hostInput.trim() ? (
+            <Button
+              fullWidth
+              tone="primary"
+              label={connecting ? gt`Pairing…` : gt`Pair with T3`}
+              disabled={connectDisabled}
+              onPress={() => void handleSubmit()}
+            />
+          ) : null}
           <PairingScanCard
             compact={signInFirst}
             cameraActive={cameraActive}
