@@ -7,7 +7,8 @@ builds do not include this module.
 
 ## Connect
 
-On the new connection screen, open **Private network**. Enter just the hostname
+In **Add environment**, scan the T3 QR, tap **Sign in with Tailscale**, and
+tap **Connect** after login. For manual setup open **WireGuard or advanced settings**. Enter just the hostname
 and port from the pairing URL. Never paste a pairing token into the network fields.
 
 - **Tailscale**. Enter a MagicDNS name and port such as `computer.example.ts.net:9443`.
@@ -60,7 +61,7 @@ in PrivateNetwork.android.tsx supply provider-specific fields. The Kotlin bridge
 routes React Native OkHttp HTTP and WebSocket requests to the selected endpoint
 using a per-launch secret. Other networking stacks, including standalone WebViews
 and expo/fetch, are outside this integration. The bridge uses React Native's
-global custom client builder hooks. Check for other callers when updating RN.
+HTTP builder and shares the socket builder with T3WebSocket. Check for other callers when updating RN.
 
 Run `go test ./...` in engine. After Expo prebuild, run
 `gradlew :t3-private-network:assembleDebug` in apps/mobile/android.

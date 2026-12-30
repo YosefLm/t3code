@@ -288,7 +288,7 @@ function PairingForm({
       >
         <View collapsable={false} className="gap-6.5">
           {signInFirst ? signIn : null}
-          <PrivateNetwork />
+          <PrivateNetwork host={hostInput} />
           <PairingScanCard
             compact={signInFirst}
             cameraActive={cameraActive}

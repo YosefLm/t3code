@@ -15,13 +15,29 @@ type Tunnel = {
   connectFile(target: string, uri: string): Promise<void>;
 };
 
-export function PrivateNetwork() {
-  const tunnel =
-    Platform.OS === "android" ? requireOptionalNativeModule<Tunnel>("T3PrivateNetwork") : null;
-  return tunnel ? <Controls tunnel={tunnel} /> : null;
+function tailscaleTarget(input: string) {
+  try {
+    const url = new URL(input.includes("://") ? input : "https://" + input);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      !url.hostname.endsWith(".ts.net")
+    )
+      return "";
+    return url.hostname + ":" + (url.port || "443");
+  } catch {
+    return "";
+  }
 }
 
-function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
+export function PrivateNetwork({ host }: { readonly host: string }) {
+  const tunnel =
+    Platform.OS === "android" ? requireOptionalNativeModule<Tunnel>("T3PrivateNetwork") : null;
+  return tunnel ? <Controls tunnel={tunnel} suggested={tailscaleTarget(host)} /> : null;
+}
+
+function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly suggested: string }) {
   const gt = useGT();
   const [active, setActive] = useState(() => tunnel.status());
   const [open, setOpen] = useState(false);
@@ -55,11 +71,12 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function toggle() {
+  async function toggle(browserTarget?: string) {
     setBusy(true);
     setFailed(false);
     try {
       if (active) await tunnel.disconnect();
+      else if (browserTarget) await tunnel.connect("tailscale", browserTarget, "");
       else if (provider === "wireguard" && file) await tunnel.connectFile(target.trim(), file.uri);
       else await tunnel.connect(provider, target.trim(), profile.trim());
       setFile(null);
@@ -75,12 +92,37 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
 
   return (
     <View className="gap-3">
+      {!active && !open ? (
+        <>
+          <AppText selectable>
+            {suggested || gt`Scan your T3 QR code below to fill in the Tailscale address.`}
+          </AppText>
+          <Button
+            label={busy ? gt`Connecting to Tailscale...` : gt`Sign in with Tailscale`}
+            disabled={busy}
+            onPress={() => {
+              if (suggested) void toggle(suggested);
+              else {
+                setProvider("tailscale");
+                setTarget("");
+                setProfile("");
+                setOpen(true);
+              }
+            }}
+          />
+        </>
+      ) : null}
+      {active && !open ? (
+        <AppText>{gt`Private network connected. Tap Connect to finish pairing with T3.`}</AppText>
+      ) : null}
       <Button
         tone="secondary"
-        label={active || gt`Private network`}
+        label={active || (open ? gt`Close network settings` : gt`WireGuard or advanced settings`)}
         disabled={busy}
         onPress={() => {
           setOpen(!open);
+          setProvider("wireguard");
+          setTarget("");
           setFile(null);
           setFileError(false);
           setProfile("");
@@ -102,7 +144,7 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
                   setFile(null);
                   setFileError(false);
                   setProfile("");
-                  setTarget("");
+                  setTarget(id === "tailscale" ? suggested : "");
                   setFailed(false);
                 }}
               />
@@ -177,7 +219,15 @@ function Controls({ tunnel }: { readonly tunnel: Tunnel }) {
       ) : null}
       {open ? (
         <Button
-          label={busy ? gt`Connecting…` : active ? gt`Disconnect` : gt`Connect`}
+          label={
+            busy
+              ? gt`Connecting…`
+              : active
+                ? gt`Disconnect`
+                : provider === "tailscale" && !profile.trim()
+                  ? gt`Sign in with Tailscale`
+                  : gt`Connect`
+          }
           disabled={
             busy ||
             (!active && (!target.trim() || (provider === "wireguard" && !file && !profile.trim())))

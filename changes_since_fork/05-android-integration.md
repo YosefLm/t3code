@@ -25,3 +25,23 @@ Metro chooses the Android implementation by filename. Knip resolves the default
 fallback instead, so the mobile entry list in the root knip.jsonc explicitly
 includes PrivateNetwork.android.tsx. Keep that entry when moving the module.
 It affects the unused-file check only.
+
+## QR-assisted Tailscale login
+
+In Add environment, scan the T3 pairing QR first. The Android module reads
+only the HTTPS .ts.net hostname and port from the address field. Tap Sign in
+with Tailscale, complete browser login if prompted, then tap Connect in T3.
+The QR token stays in the T3 form. It is never used as a Tailscale key.
+WireGuard or advanced settings opens the .conf importer and manual options.
+The upstream screen passes one prop. Other platforms render the empty fallback.
+
+## Restore the last Tailscale route
+
+Android saves only the successful destination next to the private tsnet state.
+App startup attempts that route without opening a browser. Disconnect clears
+the destination. Switching to WireGuard also clears it on success. WireGuard
+profiles and pairing tokens are never written to the route file.
+
+Upstream added an Android WebSocket builder in the sync through 6cb74ac95.
+Keep the Gradle dependency and the single socketRoute call in T3WebSocket
+together so routing does not replace upstream cancellation or timeouts.
