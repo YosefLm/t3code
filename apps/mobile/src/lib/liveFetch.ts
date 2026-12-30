@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
+import { fetchForOrigin } from "../../modules/t3-private-network/transport";
 
 const IDLE_LIMIT_MS = 20_000;
 
@@ -6,22 +7,6 @@ const IDLE_LIMIT_MS = 20_000;
 const native = requireOptionalNativeModule<{ dropIdleFetchConnections?(): void }>(
   "T3NativeControls",
 );
-
-const privateNetwork = requireOptionalNativeModule<{ status(): string }>("T3PrivateNetwork");
-
-// Expo replaces global fetch with a separate client that skips RN's network builder.
-// Use the same RN implementation as XMLHttpRequest for the selected private server.
-function fetchForOrigin(origin: string): typeof fetch {
-  const route = privateNetwork?.status();
-  if (route) {
-    const url = new URL(origin);
-    const target = url.hostname + ":" + (url.port || (url.protocol === "https:" ? "443" : "80"));
-    if (route.endsWith(" " + target)) {
-      return (require("react-native/Libraries/Network/fetch") as { fetch: typeof fetch }).fetch;
-    }
-  }
-  return fetch;
-}
 
 const answeredAt = new Map<string, number>();
 
