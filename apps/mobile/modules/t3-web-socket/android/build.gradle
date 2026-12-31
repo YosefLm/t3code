@@ -17,6 +17,7 @@ android {
 }
 
 dependencies {
+  implementation project(':t3-private-network')
   implementation project(':expo-modules-core')
   implementation 'com.facebook.react:react-android'
 }

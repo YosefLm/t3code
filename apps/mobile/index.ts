@@ -9,9 +9,14 @@ import "./src/i18n/initializeI18n";
 import "./src/features/observability/observe";
 // Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
 import { waitForEarlyStartup } from "./src/startup";
-import { registerRootComponent } from "expo";
+import { registerRootComponent, requireOptionalNativeModule } from "expo";
 import { createElement, useEffect, useState, type ComponentType } from "react";
 import { LogBox } from "react-native";
+
+// Restore only previously connected private routes, without blocking app startup.
+void requireOptionalNativeModule<{ restore(): Promise<void> }>("T3PrivateNetwork")
+  ?.restore()
+  .catch(() => undefined);
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   LogBox.ignoreAllLogs();

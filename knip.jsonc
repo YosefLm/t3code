@@ -148,6 +148,8 @@
         "metro.config.js!",
         "plugins/*.cjs",
         "scripts/generate-device-stream.mts",
+        "modules/t3-private-network/transport.android.ts!",
+        "modules/t3-private-network/PrivateNetwork.android.tsx!", // Metro selects this over the fallback on Android.
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
       ],

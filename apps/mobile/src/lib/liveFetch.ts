@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
+import { fetchForOrigin } from "../../modules/t3-private-network/transport";
 
 const IDLE_LIMIT_MS = 20_000;
 
@@ -14,13 +15,14 @@ const answeredAt = new Map<string, number>();
  * silently drops it, so every request sent on it hangs. After a pause or a failure, use a new one.
  */
 export const liveFetch: typeof fetch = async (input, init) => {
-  if (!native?.dropIdleFetchConnections) return fetch(input, init);
   const { origin } = new URL(input instanceof Request ? input.url : input);
+  const request = fetchForOrigin(origin);
+  if (!native?.dropIdleFetchConnections) return request(input, init);
   if (Date.now() - (answeredAt.get(origin) ?? 0) > IDLE_LIMIT_MS) {
     native.dropIdleFetchConnections();
   }
   try {
-    const response = await fetch(input, init);
+    const response = await request(input, init);
     answeredAt.set(origin, Date.now());
     return response;
   } catch (error) {

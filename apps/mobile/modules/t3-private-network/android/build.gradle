@@ -1,0 +1,32 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.t3network'
+version = '1.0.0'
+
+def engines = file('../engine')
+def libs = layout.buildDirectory.dir('privateJni')
+android {
+  namespace 'expo.modules.t3network'
+  sourceSets.main.jniLibs.srcDir(libs.get().asFile)
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  implementation project(':react-native-webview')
+  implementation 'com.facebook.react:react-android'
+}
+
+def engineBuild = tasks.register('buildPrivateNetwork', Exec) {
+  def binary = libs.get().file('arm64-v8a/libt3network.so').asFile
+  workingDir engines
+  inputs.files(fileTree(engines) { include '*.go', 'go.mod', 'go.sum' })
+  outputs.file(binary)
+  environment 'GOOS', 'android'
+  environment 'GOARCH', 'arm64'
+  environment 'CGO_ENABLED', '0'
+  commandLine 'go', 'build', '-mod=readonly', '-trimpath', '-ldflags=-s -w', '-o', binary, '.'
+}
+tasks.named('preBuild').configure { dependsOn engineBuild }
