@@ -23,44 +23,80 @@ class PrivateNetworkModule : Module() {
       private set
   }
 
-  private fun savedTarget() = File(requireNotNull(appContext.reactContext).noBackupFilesDir, "t3-tail-target")
+  private val profiles = java.util.concurrent.ConcurrentHashMap<String, NetworkProfile>()
+  private val executor = java.util.concurrent.ScheduledThreadPoolExecutor(4)
+  private val directory get() = requireNotNull(appContext.reactContext).noBackupFilesDir
+  private val store by lazy { ProfileStore(directory) }
+  @Volatile private var closed = false
 
-  @Volatile private var engine: Process? = null
-  @Volatile private var active = ""
+  private fun route(host: String, port: Int) =
+    profiles.forAddress("$host:$port".lowercase())
+
+  private fun publish() {
+    val router = ProfileRouter(profiles)
+    socketRoute = router
+    NetworkingModule.setCustomClientBuilder(router)
+    RNCWebViewClient.privateAssetLoader = java.util.function.Function { request ->
+      val url = request.url
+      val port = if (url.port > 0) url.port else if (url.scheme == "https") 443 else 80
+      route(url.host ?: "", port)?.let {
+        it.route?.assets?.intercept(request) ?: if (url.path?.startsWith("/api/assets/") == true)
+          android.webkit.WebResourceResponse("text/plain", "UTF-8", 503, "Offline", emptyMap(), null)
+        else null
+      }
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("T3PrivateNetwork")
     OnCreate {
-      // Expo fetch creates a separate client once. Resolve the route per request.
+      store.load().forEach { profiles[it.id] = it }
+      publish()
       OkHttpClientProvider.setOkHttpClientFactory {
         OkHttpClientProvider.createClientBuilder().addInterceptor { chain ->
           val request = chain.request()
-          val route = socketRoute as? Route
-          if (route != null && route.assets.accepts(request.url, request.method)) {
-            route.assets.execute(request)
+          val entry = route(request.url.host, request.url.port)
+          if (entry != null && request.url.encodedPath.startsWith("/api/assets/")) {
+            val assets = entry.route?.assets ?: throw IOException("Private network offline")
+            if (!assets.accepts(request.url, request.method)) throw IOException("Invalid asset")
+            assets.execute(request)
           } else chain.proceed(request)
         }.build()
       }
+      executor.scheduleWithFixedDelay({ restore() }, 1, 15, java.util.concurrent.TimeUnit.SECONDS)
     }
-    AsyncFunction("connect") { provider: String, target: String, profile: String ->
-      start(provider, target, profile)
-    }
-    AsyncFunction("restore") {
-      synchronized(this@PrivateNetworkModule) {
-        val file = savedTarget()
-        if (status().isEmpty() && file.isFile) {
-          start("tailscale", file.readText(), "", restoring = true)
-        }
+    AsyncFunction("restore") { restore() }
+    Function("profiles") {
+      profiles.values.filter { it.saved }.sortedBy { it.label }.map {
+        mapOf("id" to it.id, "label" to it.label, "provider" to it.provider,
+          "address" to it.address, "target" to it.target, "enabled" to it.enabled,
+          "selected" to (it.route != null && profiles.forAddress(it.address) === it),
+          "state" to when {
+            !it.enabled -> "Paused"
+            it.route != null -> "Ready"
+            it.busy.get() -> "Connecting"
+            else -> "Offline"
+          })
       }
     }
-    AsyncFunction("disconnect") {
-      synchronized(this@PrivateNetworkModule) {
-        stop()
-        val file = savedTarget()
-        check(!file.exists() || file.delete())
-      }
+    Function("usesRoute") { address: String -> profiles.values.any { it.address.equals(address, true) } }
+    AsyncFunction("connect") { provider: String, target: String, profile: String, label: String, address: String, backup: Boolean ->
+      add(provider, target, profile, label, address, backup)
     }
-    AsyncFunction("connectFile") { target: String, location: String ->
+    AsyncFunction("configure") { id: String, action: String ->
+      val item = requireNotNull(profiles[id])
+      synchronized(this@PrivateNetworkModule) {
+        if (action == "remove") {
+          profiles.remove(id)
+          item.enabled = false
+        } else item.enabled = action == "resume"
+        store.save(profiles.values)
+        if (!item.enabled) item.stop()
+        if (action == "remove") item.folder(directory).deleteRecursively()
+      }
+      restore()
+    }
+    AsyncFunction("connectFile") { target: String, location: String, label: String, address: String, backup: Boolean ->
       val uri = Uri.parse(location)
       require(uri.scheme == "content")
       val resolver = requireNotNull(appContext.reactContext).contentResolver
@@ -76,33 +112,69 @@ class PrivateNetworkModule : Module() {
         String(buffer, 0, count).removePrefix("\uFEFF").trim()
       }
       require(profile.toByteArray().size <= 16384 && !profile.startsWith("{"))
-      start("wireguard", target, profile)
+      add("wireguard", target, profile, label, address, backup)
     }
-    Function("status") { status() }
     OnDestroy {
-      OkHttpClientProvider.setOkHttpClientFactory(null)
-      engine?.destroy()
-      stop()
+      synchronized(this@PrivateNetworkModule) {
+        closed = true
+        executor.shutdownNow()
+        profiles.values.forEach { it.stop() }
+        OkHttpClientProvider.setOkHttpClientFactory(null)
+        NetworkingModule.setCustomClientBuilder(null)
+        RNCWebViewClient.privateAssetLoader = null
+        socketRoute = null
+      }
     }
   }
 
-  private fun status() = if (engine?.let { runCatching { it.exitValue() }.isFailure } == true) active else ""
-
-  @Synchronized
-  private fun stop() {
-    if (engine == null) return
-    NetworkingModule.setCustomClientBuilder(null)
-    RNCWebViewClient.privateAssetLoader = null
-    socketRoute = null
-    engine?.destroy()
-    engine = null
-    active = ""
+  @Synchronized private fun restore() {
+    if (closed) return
+    for (item in profiles.values) {
+      if (!item.enabled || !item.busy.compareAndSet(false, true)) continue
+      if (item.process?.let { runCatching { it.exitValue() }.isFailure } == true) {
+        item.busy.set(false)
+        continue
+      }
+      item.stop()
+      executor.execute {
+        try { runCatching { start(item, item.config, true) } }
+        finally { item.busy.set(false) }
+      }
+    }
   }
 
-  @Synchronized
-  private fun start(provider: String, target: String, profile: String, restoring: Boolean = false) {
+  private fun add(provider: String, target: String, profile: String, label: String, address: String, backup: Boolean) {
+    require(provider in setOf("wireguard", "tailscale"))
+    val actual = endpoint(target)
+    val binding = endpoint(address.ifBlank { target })
+    require(backup || binding.host.equals(actual.host, true))
+    val item = NetworkProfile(UUID.randomUUID().toString(), label.ifBlank { provider }, provider,
+      actual.authority.lowercase(), binding.authority.lowercase(), if (provider == "wireguard") profile else "", true)
+    item.backup = backup
+    item.saved = false
+    item.busy.set(true)
+    synchronized(this) {
+      require(profiles.values.any { it.address == item.address && it.saved } == backup && profiles.values.none { it.address == item.address && !it.saved }) { "Address already assigned" }
+      profiles[item.id] = item
+    }
+    try {
+      start(item, profile, false)
+      synchronized(this) { item.saved = true; store.save(profiles.values) }
+    } catch (e: Exception) {
+      synchronized(this) {
+        profiles.remove(item.id)
+        item.stop()
+        item.folder(directory).deleteRecursively()
+      }
+      throw e
+    } finally { item.busy.set(false) }
+  }
+
+  private fun start(item: NetworkProfile, profile: String, restoring: Boolean) {
+    val provider = item.provider
+    val target = item.target
     val context = requireNotNull(appContext.reactContext)
-    val uri = URI("https://$target")
+    val uri = endpoint(target)
     val host = requireNotNull(uri.host)
     require(uri.rawAuthority == target && uri.userInfo == null && uri.port in 1..65535)
     val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -119,10 +191,12 @@ class PrivateNetworkModule : Module() {
       .put("profile", profile).put("secret", secret).put("dns", dns)
     val executable = File(context.applicationInfo.nativeLibraryDir, "libt3network.so")
     check(executable.canExecute())
-    val dir = File(context.noBackupFilesDir, "t3-network").apply { mkdirs() }
-    stop()
-    val child = ProcessBuilder(executable.path).directory(dir).redirectError(File("/dev/null")).start()
-    engine = child
+    val child = synchronized(this) {
+      check(!closed && item.enabled && profiles[item.id] === item)
+      val dir = item.folder(directory).apply { mkdirs() }
+      ProcessBuilder(executable.path).directory(dir).redirectError(File("/dev/null")).start()
+        .also { item.process = it }
+    }
     try {
       child.outputStream.write("$input\n".toByteArray())
       child.outputStream.flush()
@@ -136,41 +210,80 @@ class PrivateNetworkModule : Module() {
         response = reader.readLine() ?: throw IOException()
       }
       val port = response.toIntOrNull() ?: throw IOException()
-      val route = Route(host, uri.port, port, secret)
-      NetworkingModule.setCustomClientBuilder(route)
-      socketRoute = route
-      RNCWebViewClient.privateAssetLoader = java.util.function.Function { route.assets.intercept(it) }
-      val file = savedTarget()
-      if (provider == "tailscale") {
-        if (!restoring) file.writeText(target)
-      } else {
-        check(!file.exists() || file.delete())
+      synchronized(this) {
+        check(!closed && item.enabled && item.process === child)
+        val binding = endpoint(item.address)
+        item.route = Route(binding.host, binding.port, port, secret, if (item.backup) binding.port else uri.port)
       }
-      active = "$provider · $target"
     } catch (e: Exception) {
-      stop()
+      synchronized(this) { if (item.process === child) item.stop() }
       throw e
     }
   }
 }
 
+internal fun Map<String, NetworkProfile>.forAddress(address: String): NetworkProfile? =
+  values.filter { it.address == address }.minWithOrNull(
+    compareBy<NetworkProfile> { it.route == null }.thenBy { it.backup }.thenBy { it.id }
+  )
+
+internal fun endpoint(value: String): URI {
+  val uri = URI("https://$value")
+  require(uri.host != null && uri.userInfo == null && uri.rawAuthority == value &&
+    uri.port in 1..65535 && value == "${uri.host}:${uri.port}")
+  return uri
+}
+
 // Keep the original HTTPS/WSS authority for certificate checks. Only the TCP
 // connection is redirected, after matching the configured hostname and port.
 internal class Route(
-  private val host: String, private val port: Int, private val local: Int, private val secret: String
-) : CustomClientBuilder, SocketFactory() {
+  val host: String, val port: Int, val local: Int, val secret: String, val actual: Int = port
+) : CustomClientBuilder {
   val assets by lazy { PrivateAssets(this, host, port) }
-  private val marker = InetAddress.getByAddress(host, byteArrayOf(192.toByte(), 0, 2, 1))
+  override fun apply(builder: okhttp3.OkHttpClient.Builder) {
+    ProfileRouter(emptyMap(), this).apply(builder)
+  }
+}
+
+// OkHttp performs DNS and socket connection synchronously inside proceed.
+// Carry the selected profile through that call, including for literal IPs that skip DNS.
+internal class ProfileRouter(
+  private val profiles: Map<String, NetworkProfile>, private val fixed: Route? = null
+) : CustomClientBuilder, SocketFactory() {
+  private val selected = ThreadLocal<Route>()
   private val previous = ProxySelector.getDefault()
   override fun apply(builder: okhttp3.OkHttpClient.Builder) {
     builder.socketFactory(this)
+    builder.connectionPool(okhttp3.ConnectionPool())
+    builder.addNetworkInterceptor { chain ->
+      val r = chain.request()
+      val route = selected.get()
+      if (route != null && (!r.url.host.equals(route.host, true) || r.url.port != route.port))
+        throw IOException("Private redirect blocked")
+      chain.proceed(r)
+    }
+    builder.addInterceptor { chain ->
+      val request = chain.request()
+      val url = request.url
+      val entry = profiles.forAddress("${url.host}:${url.port}")
+      val route = if (entry != null) entry.route ?: throw IOException("Private network offline") else fixed
+      if (route == null) return@addInterceptor chain.proceed(request)
+      if (!route.host.equals(url.host, true) || route.port != url.port) throw IOException("Wrong destination")
+      selected.set(route)
+      try {
+        val authority = if (route.actual == (if (url.isHttps) 443 else 80)) url.host else "${url.host}:${route.actual}"
+        chain.proceed(request.newBuilder().header("Host", authority).build())
+      } finally { selected.remove() }
+    }
     builder.dns(object : Dns {
       override fun lookup(hostname: String) =
-        if (hostname.equals(host, true)) listOf(marker) else Dns.SYSTEM.lookup(hostname)
+        if (selected.get()?.host.equals(hostname, true))
+          listOf(InetAddress.getByAddress(hostname, byteArrayOf(192.toByte(), 0, 2, 1)))
+        else Dns.SYSTEM.lookup(hostname)
     })
     builder.proxySelector(object : ProxySelector() {
       override fun select(uri: URI): List<Proxy> =
-        if (uri.host.equals(host, true)) listOf(Proxy.NO_PROXY)
+        if (selected.get() != null) listOf(Proxy.NO_PROXY)
         else previous?.select(uri) ?: listOf(Proxy.NO_PROXY)
       override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) {
         previous?.connectFailed(uri, sa, ioe)
@@ -179,16 +292,16 @@ internal class Route(
   }
   override fun createSocket(): Socket = object : Socket() {
     override fun connect(endpoint: SocketAddress, timeout: Int) {
-      if (endpoint !is InetSocketAddress || (endpoint.address !== marker && endpoint.address?.hostAddress != host)) {
+      val route = selected.get()
+      if (route == null) {
         super.connect(endpoint, timeout)
         return
       }
-      // Socket.port is zero before connect. Compare against the configured server.
-      if (endpoint.port != this@Route.port) throw IOException("Port outside private route")
-      super.connect(InetSocketAddress("127.0.0.1", local), timeout)
+      if (endpoint !is InetSocketAddress || endpoint.port != route.port) throw IOException("Port outside private route")
+      super.connect(InetSocketAddress("127.0.0.1", route.local), timeout)
       val original = soTimeout
       soTimeout = 20000
-      getOutputStream().write(secret.toByteArray())
+      getOutputStream().write(route.secret.toByteArray())
       if (getInputStream().read() != 1) throw IOException("Private route unavailable")
       soTimeout = original
     }

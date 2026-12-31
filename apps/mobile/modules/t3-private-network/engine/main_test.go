@@ -21,7 +21,7 @@ import (
 
 func TestWireRoundTrip(t *testing.T) {
 	for _, format := range []string{"json", "conf"} {
-		t.Run(format, func(t *testing.T) { wireRoundTrip(t, format) })
+		t.Run(format, func(t *testing.T) { t.Parallel(); wireRoundTrip(t, format) })
 	}
 }
 
@@ -66,6 +66,7 @@ func wireRoundTrip(t *testing.T, format string) {
 		c, e := l.Accept()
 		if e == nil {
 			defer c.Close()
+			fmt.Fprint(c, format)
 			io.Copy(c, c)
 		}
 	}()
@@ -90,6 +91,10 @@ func wireRoundTrip(t *testing.T, format string) {
 	buf := make([]byte, 5)
 	if _, err = io.ReadFull(a, buf[:1]); err != nil || buf[0] != 1 {
 		t.Fatalf("connect: %v", err)
+	}
+	identity := make([]byte, len(format))
+	if _, err = io.ReadFull(a, identity); err != nil || string(identity) != format {
+		t.Fatalf("wrong peer: %q, %v", identity, err)
 	}
 	if _, err = a.Write([]byte("hello")); err != nil {
 		t.Fatal(err)

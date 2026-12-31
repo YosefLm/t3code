@@ -48,3 +48,7 @@ the private upload client and the opt-in Windows ConPTY configuration.
 
 See [private file previews](08-private-previews.md) for the WebView hook,
 the Expo fetch client, and upgrade checks.
+
+## Android network profiles
+
+See [simultaneous network profiles](09-network-profiles.md) for storage, routing and tests.

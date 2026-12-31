@@ -1,14 +1,15 @@
 import { requireOptionalNativeModule } from "expo";
 import type { PrivateUpload } from "./transport";
 
-const network = requireOptionalNativeModule<{ status(): string }>("T3PrivateNetwork");
+const network = requireOptionalNativeModule<{ usesRoute(address: string): boolean }>(
+  "T3PrivateNetwork",
+);
 
 function usesRoute(origin: string): boolean {
-  const route = network?.status();
-  if (!route) return false;
+  if (!network) return false;
   const url = new URL(origin);
   const target = url.hostname + ":" + (url.port || (url.protocol === "https:" ? "443" : "80"));
-  return route.endsWith(" " + target);
+  return network.usesRoute(target);
 }
 
 export function fetchForOrigin(origin: string): typeof fetch {

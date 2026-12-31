@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
-import { Platform, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Platform, View } from "react-native";
 import { AppText } from "../../src/components/ui/AppText";
 import { Button } from "../../src/components/ui/Button";
 import { ConnectionFormField } from "../../src/features/connection/ConnectionFormField";
@@ -9,10 +9,32 @@ import { ConnectionFormField } from "../../src/features/connection/ConnectionFor
 const providers = { tailscale: "Tailscale", wireguard: "WireGuard" };
 type Provider = keyof typeof providers;
 type Tunnel = {
-  status(): string;
-  connect(provider: Provider, target: string, profile: string): Promise<void>;
-  disconnect(): Promise<void>;
-  connectFile(target: string, uri: string): Promise<void>;
+  profiles(): Array<{
+    id: string;
+    label: string;
+    address: string;
+    target: string;
+    provider: string;
+    state: string;
+    enabled: boolean;
+    selected: boolean;
+  }>;
+  connect(
+    provider: Provider,
+    target: string,
+    profile: string,
+    label: string,
+    address: string,
+    backup: boolean,
+  ): Promise<void>;
+  configure(id: string, action: string): Promise<void>;
+  connectFile(
+    target: string,
+    uri: string,
+    label: string,
+    address: string,
+    backup: boolean,
+  ): Promise<void>;
 };
 
 function tailscaleTarget(input: string) {
@@ -39,7 +61,22 @@ export function PrivateNetwork({ host }: { readonly host: string }) {
 
 function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly suggested: string }) {
   const gt = useGT();
-  const [active, setActive] = useState(() => tunnel.status());
+  const [items, setItems] = useState(() => tunnel.profiles());
+  const [label, setLabel] = useState("");
+  const [alias, setAlias] = useState("");
+  const [backup, setBackup] = useState("");
+  useEffect(() => {
+    const timer = setInterval(() => setItems(tunnel.profiles()), 2000);
+    return () => clearInterval(timer);
+  }, [tunnel]);
+  async function configure(id: string, action: string) {
+    try {
+      await tunnel.configure(id, action);
+      setItems(tunnel.profiles());
+    } catch {
+      setFailed(true);
+    }
+  }
   const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState<Provider>("tailscale");
   const [target, setTarget] = useState("");
@@ -75,16 +112,22 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
     setBusy(true);
     setFailed(false);
     try {
-      if (active) await tunnel.disconnect();
-      else if (browserTarget) await tunnel.connect("tailscale", browserTarget, "");
-      else if (provider === "wireguard" && file) await tunnel.connectFile(target.trim(), file.uri);
-      else await tunnel.connect(provider, target.trim(), profile.trim());
+      const dest = browserTarget || target.trim();
+      const address = backup || (alias ? dest.slice(0, dest.lastIndexOf(":") + 1) + alias : dest);
+      const args = [label.trim(), address, !!backup] as const;
+      if (browserTarget) await tunnel.connect("tailscale", browserTarget, "", ...args);
+      else if (provider === "wireguard" && file) await tunnel.connectFile(dest, file.uri, ...args);
+      else await tunnel.connect(provider, dest, profile.trim(), ...args);
+      setBackup("");
+      setAlias("");
+      setLabel("");
+      setTarget("");
       setFile(null);
       setOpen(false);
     } catch {
       setFailed(true);
     } finally {
-      setActive(tunnel.status());
+      setItems(tunnel.profiles());
       setProfile("");
       setBusy(false);
     }
@@ -92,7 +135,49 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
 
   return (
     <View className="gap-3">
-      {!active && !open ? (
+      {items.map((item) => (
+        <View className="gap-1" key={item.id}>
+          <AppText selectable>
+            {item.label} / {item.selected ? gt`In use` : item.state}
+          </AppText>
+          <AppText selectable>
+            {item.provider} / {item.target}
+            {item.target !== item.address ? " -> " + item.address : ""}
+          </AppText>
+          {open ? (
+            <View className="flex-row flex-wrap gap-2">
+              <Button
+                tone="secondary"
+                label={item.enabled ? gt`Pause` : gt`Resume`}
+                onPress={() => void configure(item.id, item.enabled ? "pause" : "resume")}
+              />
+              <Button
+                tone="secondary"
+                label={backup === item.address ? gt`Cancel backup` : gt`Add backup`}
+                onPress={() => {
+                  setBackup(backup === item.address ? "" : item.address);
+                  setAlias("");
+                }}
+              />
+              <Button
+                tone="text"
+                label={gt`Forget`}
+                onPress={() =>
+                  Alert.alert(gt`Forget this network?`, item.label, [
+                    { text: gt`Cancel` },
+                    {
+                      text: gt`Forget`,
+                      style: "destructive",
+                      onPress: () => void configure(item.id, "remove"),
+                    },
+                  ])
+                }
+              />
+            </View>
+          ) : null}
+        </View>
+      ))}
+      {!open && !items.some((item) => item.address === suggested) ? (
         <>
           <AppText selectable>
             {suggested || gt`Scan your T3 QR code below to fill in the Tailscale address.`}
@@ -112,26 +197,40 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
           />
         </>
       ) : null}
-      {active && !open ? (
+      {items.some((item) => item.selected) && !open ? (
         <AppText>{gt`Network ready. Scan a fresh QR code, then tap Pair with T3.`}</AppText>
       ) : null}
       <Button
         tone="secondary"
-        label={active || (open ? gt`Close network settings` : gt`WireGuard or advanced settings`)}
+        label={open ? gt`Close network settings` : gt`Manage networks / Tailscale / WireGuard`}
         disabled={busy}
         onPress={() => {
           setOpen(!open);
+          setBackup("");
+          setLabel("");
+          setAlias("");
           setProvider("wireguard");
           setTarget("");
           setFile(null);
           setFileError(false);
           setProfile("");
           setFailed(false);
-          setActive(tunnel.status());
+          setItems(tunnel.profiles());
         }}
       />
-      {open && !active ? (
+      {open ? (
         <>
+          <AppText>
+            {backup
+              ? gt`Backup for ${{ address: backup }}. Use only another route to the same trusted server.`
+              : gt`New profile automatically connects when T3 starts`}
+          </AppText>
+          <ConnectionFormField
+            label={gt`Profile name`}
+            value={label}
+            onChangeText={setLabel}
+            placeholder="Home"
+          />
           <View className="flex-row gap-2">
             {Object.entries(providers).map(([id, name]) => (
               <Button
@@ -161,6 +260,17 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
             autoCapitalize="none"
             onChangeText={setTarget}
           />
+          {!backup ? (
+            <>
+              <ConnectionFormField
+                label={gt`Pairing port override (optional)`}
+                value={alias}
+                keyboardType="number-pad"
+                onChangeText={setAlias}
+              />
+              <AppText>{gt`For overlapping addresses, use a different port here and in the T3 pairing address. Keep the real server port above.`}</AppText>
+            </>
+          ) : null}
           {provider === "wireguard" ? (
             <>
               <Button
@@ -222,21 +332,18 @@ function Controls({ tunnel, suggested }: { readonly tunnel: Tunnel; readonly sug
           label={
             busy
               ? gt`Connecting…`
-              : active
-                ? gt`Disconnect`
-                : provider === "tailscale" && !profile.trim()
-                  ? gt`Sign in with Tailscale`
-                  : gt`Connect`
+              : provider === "tailscale" && !profile.trim()
+                ? gt`Sign in with Tailscale`
+                : gt`Connect`
           }
           disabled={
-            busy ||
-            (!active && (!target.trim() || (provider === "wireguard" && !file && !profile.trim())))
+            busy || !target.trim() || (provider === "wireguard" && !file && !profile.trim())
           }
           onPress={() => void toggle()}
         />
       ) : null}
       {failed ? (
-        <AppText>{gt`Could not open the private route. Check your credentials, host and port.`}</AppText>
+        <AppText>{gt`Could not open the private route. Check credentials and port. For a duplicate address, choose another pairing port or add a backup.`}</AppText>
       ) : null}
     </View>
   );

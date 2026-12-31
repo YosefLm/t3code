@@ -8,18 +8,18 @@ builds do not include this module.
 ## Connect
 
 In **Add environment**, scan the T3 QR, tap **Sign in with Tailscale**, and
-tap **Pair with T3** after login. For manual setup open **WireGuard or advanced settings**. Enter just the hostname
+tap **Pair with T3** after login. For manual setup open **Manage networks**. Enter just the hostname
 and port from the pairing URL. Never paste a pairing token into the network fields.
 
 - **Tailscale**. Enter a MagicDNS name and port such as `computer.example.ts.net:9443`.
   Leave the key blank for browser enrollment, or supply a short-lived single-use auth
   key. Approve the new node if required by the tailnet. The node identity stays in
-  app-private, non-backed-up storage. Disconnect stops the engine and retains that
+  app-private, non-backed-up storage. Pause stops the engine and retains that
   identity. Revoke it in Tailscale to remove access.
 - **WireGuard**. Enter the T3 server's tunnel IPv4 and TCP port. Choose **Import
   WireGuard .conf** or paste a single peer as JSON. The picker reads a file up
   to 16 KiB from Android's document provider at connection time. T3 does not
-  upload it or copy it to the app cache. Select the file again after disconnect.
+  upload it or copy it to the app cache. Saved profiles are encrypted with an Android Keystore key.
 
   A .conf needs one [Interface] with PrivateKey and one IPv4 Address, plus one
   [Peer] with PublicKey, Endpoint and AllowedIPs covering the T3 address. CIDR
@@ -45,9 +45,22 @@ and port from the pairing URL. Never paste a pairing token into the network fiel
 ```
 
 After the TCP probe succeeds, scan a fresh T3 QR for the same host and port.
-T3 authentication and HTTPS certificate validation still apply. Only one route
-is active. Tailscale tries the saved destination on startup. Reconnect manually if the network changes. WireGuard
-profiles are held in memory and must be supplied again. Avoid shared clipboards.
+T3 authentication and HTTPS certificate validation still apply. Each enabled profile
+has a separate process. Each Tailscale login has a separate state directory.
+T3 automatically starts saved profiles and retries failed starts or exited engines
+every 15 seconds while the app process runs. Pause persists across launches.
+Forget deletes the local profile. Revoke Tailscale nodes separately.
+
+The pairing host and port identify an environment. If two separate networks
+use the same address, set a distinct pairing port override on the second
+profile (for example 4783), then edit the host field after scanning its QR
+to use that port. The engine still dials the real port (for example 3783).
+For multiple paths to **the same trusted server**, use **Add backup** on an
+existing profile, then enter the alternate tunnel destination. The original
+pairing hostname must still work for TLS and the HTTP Host header. New requests
+use the primary when ready, otherwise a ready backup. Pause a profile to force
+the choice. Existing streams do not migrate. A running engine can lose contact
+with the server without exiting. Pause it to switch in that case.
 
 ## Maintain the fork
 
