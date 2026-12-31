@@ -49,8 +49,17 @@ class ProfileRouterTest {
     fun read(port: Int) = client.newCall(Request.Builder().url("http://$host:$port/").build())
       .execute().use { it.body!!.string() }
     val first = peer("A", 3783, 1)
-    peer("B", 4783, 2)
+    peer("B", 4783, 3)
     val backup = peer("C", 3783, 1, true)
+    // OkHttp 5 runs connect on a worker separate from the interceptor.
+    val worker = CompletableFuture.supplyAsync {
+      client.socketFactory.createSocket().use { socket ->
+        socket.connect(java.net.InetSocketAddress(host, 4783), 3000)
+        socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: $host:3783\r\n\r\n".toByteArray())
+        socket.getInputStream().bufferedReader().readText().last()
+      }
+    }
+    assertEquals('B', worker.get(5, TimeUnit.SECONDS))
     val a = CompletableFuture.supplyAsync { read(3783) }
     val b = CompletableFuture.supplyAsync { read(4783) }
     assertEquals("A", a.get(5, TimeUnit.SECONDS))

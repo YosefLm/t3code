@@ -245,19 +245,33 @@ internal class Route(
   }
 }
 
-// OkHttp performs DNS and socket connection synchronously inside proceed.
-// Carry the selected profile through that call, including for literal IPs that skip DNS.
+// OkHttp can connect on a different worker from the interceptor. Pin the
+// destination in the builder's socket factory, including for IP literals
+// which bypass DNS entirely.
 internal class ProfileRouter(
   private val profiles: Map<String, NetworkProfile>, private val fixed: Route? = null
 ) : CustomClientBuilder, SocketFactory() {
-  private val selected = ThreadLocal<Route>()
+  private val markers = java.util.concurrent.ConcurrentHashMap<String, InetAddress>()
+
+  private fun matches(host: String) = fixed?.host.equals(host, true) ||
+    profiles.values.any { it.address.substringBeforeLast(':').equals(host, true) }
+
+  private fun resolve(host: String, port: Int): Route? {
+    fixed?.let {
+      if (!it.host.equals(host, true) || it.port != port) throw IOException("Wrong private destination")
+      return it
+    }
+    val entry = profiles.forAddress("${host.lowercase()}:$port") ?: return null
+    return entry.route ?: throw IOException("Private network offline")
+  }
+
   private val previous = ProxySelector.getDefault()
   override fun apply(builder: okhttp3.OkHttpClient.Builder) {
     builder.socketFactory(this)
     builder.connectionPool(okhttp3.ConnectionPool())
     builder.addNetworkInterceptor { chain ->
       val r = chain.request()
-      val route = selected.get()
+      val route = r.tag(Route::class.java)
       if (route != null && (!r.url.host.equals(route.host, true) || r.url.port != route.port))
         throw IOException("Private redirect blocked")
       chain.proceed(r)
@@ -265,25 +279,21 @@ internal class ProfileRouter(
     builder.addInterceptor { chain ->
       val request = chain.request()
       val url = request.url
-      val entry = profiles.forAddress("${url.host}:${url.port}")
-      val route = if (entry != null) entry.route ?: throw IOException("Private network offline") else fixed
-      if (route == null) return@addInterceptor chain.proceed(request)
-      if (!route.host.equals(url.host, true) || route.port != url.port) throw IOException("Wrong destination")
-      selected.set(route)
-      try {
-        val authority = if (route.actual == (if (url.isHttps) 443 else 80)) url.host else "${url.host}:${route.actual}"
-        chain.proceed(request.newBuilder().header("Host", authority).build())
-      } finally { selected.remove() }
+      val route = resolve(url.host, url.port) ?: return@addInterceptor chain.proceed(request)
+      val authority = if (route.actual == (if (url.isHttps) 443 else 80)) url.host else "${url.host}:${route.actual}"
+      chain.proceed(request.newBuilder().tag(Route::class.java, route).header("Host", authority).build())
     }
     builder.dns(object : Dns {
       override fun lookup(hostname: String) =
-        if (selected.get()?.host.equals(hostname, true))
-          listOf(InetAddress.getByAddress(hostname, byteArrayOf(192.toByte(), 0, 2, 1)))
+        if (matches(hostname))
+          listOf(markers.computeIfAbsent(hostname) {
+            InetAddress.getByAddress(it, byteArrayOf(192.toByte(), 0, 2, 1))
+          })
         else Dns.SYSTEM.lookup(hostname)
     })
     builder.proxySelector(object : ProxySelector() {
       override fun select(uri: URI): List<Proxy> =
-        if (selected.get() != null) listOf(Proxy.NO_PROXY)
+        if (uri.host?.let(::matches) == true) listOf(Proxy.NO_PROXY)
         else previous?.select(uri) ?: listOf(Proxy.NO_PROXY)
       override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) {
         previous?.connectFailed(uri, sa, ioe)
@@ -292,12 +302,15 @@ internal class ProfileRouter(
   }
   override fun createSocket(): Socket = object : Socket() {
     override fun connect(endpoint: SocketAddress, timeout: Int) {
-      val route = selected.get()
+      if (endpoint !is InetSocketAddress) throw IOException("Missing destination")
+      val marker = markers.entries.firstOrNull { it.value === endpoint.address }
+      val host = marker?.key ?: endpoint.address?.hostAddress ?: throw IOException("Unresolved destination")
+      val route = resolve(host, endpoint.port)
       if (route == null) {
+        if (marker != null) throw IOException("Port outside private route")
         super.connect(endpoint, timeout)
         return
       }
-      if (endpoint !is InetSocketAddress || endpoint.port != route.port) throw IOException("Port outside private route")
       super.connect(InetSocketAddress("127.0.0.1", route.local), timeout)
       val original = soTimeout
       soTimeout = 20000
