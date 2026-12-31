@@ -1,6 +1,8 @@
 package expo.modules.t3network
 
 import android.content.Intent
+import com.facebook.react.modules.network.OkHttpClientProvider
+import com.reactnativecommunity.webview.RNCWebViewClient
 import android.net.Uri
 import android.net.ConnectivityManager
 import com.facebook.react.modules.network.CustomClientBuilder
@@ -28,6 +30,18 @@ class PrivateNetworkModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("T3PrivateNetwork")
+    OnCreate {
+      // Expo fetch creates a separate client once. Resolve the route per request.
+      OkHttpClientProvider.setOkHttpClientFactory {
+        OkHttpClientProvider.createClientBuilder().addInterceptor { chain ->
+          val request = chain.request()
+          val route = socketRoute as? Route
+          if (route != null && route.assets.accepts(request.url, request.method)) {
+            route.assets.execute(request)
+          } else chain.proceed(request)
+        }.build()
+      }
+    }
     AsyncFunction("connect") { provider: String, target: String, profile: String ->
       start(provider, target, profile)
     }
@@ -65,7 +79,11 @@ class PrivateNetworkModule : Module() {
       start("wireguard", target, profile)
     }
     Function("status") { status() }
-    OnDestroy { engine?.destroy(); stop() }
+    OnDestroy {
+      OkHttpClientProvider.setOkHttpClientFactory(null)
+      engine?.destroy()
+      stop()
+    }
   }
 
   private fun status() = if (engine?.let { runCatching { it.exitValue() }.isFailure } == true) active else ""
@@ -74,6 +92,7 @@ class PrivateNetworkModule : Module() {
   private fun stop() {
     if (engine == null) return
     NetworkingModule.setCustomClientBuilder(null)
+    RNCWebViewClient.privateAssetLoader = null
     socketRoute = null
     engine?.destroy()
     engine = null
@@ -120,6 +139,7 @@ class PrivateNetworkModule : Module() {
       val route = Route(host, uri.port, port, secret)
       NetworkingModule.setCustomClientBuilder(route)
       socketRoute = route
+      RNCWebViewClient.privateAssetLoader = java.util.function.Function { route.assets.intercept(it) }
       val file = savedTarget()
       if (provider == "tailscale") {
         if (!restoring) file.writeText(target)
@@ -139,6 +159,7 @@ class PrivateNetworkModule : Module() {
 internal class Route(
   private val host: String, private val port: Int, private val local: Int, private val secret: String
 ) : CustomClientBuilder, SocketFactory() {
+  val assets by lazy { PrivateAssets(this, host, port) }
   private val marker = InetAddress.getByAddress(host, byteArrayOf(192.toByte(), 0, 2, 1))
   private val previous = ProxySelector.getDefault()
   override fun apply(builder: okhttp3.OkHttpClient.Builder) {

@@ -43,3 +43,8 @@ device identities and pairing links outside Git.
 
 The [transport and terminal notes](07-transport-and-terminal.md) describe
 the private upload client and the opt-in Windows ConPTY configuration.
+
+## Android file previews
+
+See [private file previews](08-private-previews.md) for the WebView hook,
+the Expo fetch client, and upgrade checks.

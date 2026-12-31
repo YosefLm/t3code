@@ -58,8 +58,9 @@ when rebasing. Rebuild the native app after changing the module or packaging.
 The Go provider registry in engine/main.go maps names to dialers. The controls
 in PrivateNetwork.android.tsx supply provider-specific fields. The Kotlin bridge
 routes React Native OkHttp HTTP and WebSocket requests to the selected endpoint
-using a per-launch secret. Other networking stacks, including standalone WebViews
-and expo/fetch, are outside this integration. The bridge uses React Native's
+using a per-launch secret. React Native WebViews and Expo fetch also route signed
+T3 asset reads through this connection. External browsers and native file downloads
+use their own networking stacks. The bridge uses React Native's
 HTTP builder and shares the socket builder with T3WebSocket. Check for other callers when updating RN.
 
 Run `go test ./...` in engine. After Expo prebuild, run
