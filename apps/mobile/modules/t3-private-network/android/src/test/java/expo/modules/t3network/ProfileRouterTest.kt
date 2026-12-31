@@ -11,8 +11,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProfileRouterTest {
-  @Test fun overlappingDestinationsAndBackup() {
-    val host = "10.42.0.1"
+  @Test fun overlappingDestinationsAndBackup() = exercise("10.42.0.1")
+  @Test fun overlappingMagicDnsAndBackup() = exercise("server.test.ts.net")
+
+  private fun exercise(host: String) {
     val profiles = mutableMapOf<String, NetworkProfile>()
     val client = OkHttpClient.Builder().also { ProfileRouter(profiles).apply(it) }.build()
     fun peer(name: String, port: Int, requests: Int, backup: Boolean = false): NetworkProfile {
@@ -52,9 +54,10 @@ class ProfileRouterTest {
     peer("B", 4783, 3)
     val backup = peer("C", 3783, 1, true)
     // OkHttp 5 runs connect on a worker separate from the interceptor.
+    val destination = client.dns.lookup(host).first()
     val worker = CompletableFuture.supplyAsync {
       client.socketFactory.createSocket().use { socket ->
-        socket.connect(java.net.InetSocketAddress(host, 4783), 3000)
+        socket.connect(java.net.InetSocketAddress(destination, 4783), 3000)
         socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: $host:3783\r\n\r\n".toByteArray())
         socket.getInputStream().bufferedReader().readText().last()
       }
