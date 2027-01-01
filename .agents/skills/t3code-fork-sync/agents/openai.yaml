@@ -1,0 +1,4 @@
+interface:
+  display_name: "T3 Code Fork Sync"
+  short_description: "Sync and verify the custom T3 Code fork"
+  default_prompt: "Use $t3code-fork-sync to update my T3 Code fork with upstream and verify the integration."
