@@ -73,8 +73,10 @@ in PrivateNetwork.android.tsx supply provider-specific fields. The Kotlin bridge
 routes React Native OkHttp HTTP and WebSocket requests to the selected endpoint
 using a per-launch secret. React Native WebViews and Expo fetch also route signed
 T3 asset reads through this connection. External browsers and native file downloads
-use their own networking stacks. The bridge uses React Native's
-HTTP builder and shares the socket builder with T3WebSocket. Check for other callers when updating RN.
+use their own networking stacks. Keep upstream's makeLiveFetch retry logic intact. The privateFetch import in
+liveFetch.ts selects the transport. On Android, T3WebSocket calls withPrivateRoutes()
+at dial time in Sockets.kt because its OkHttp client can predate module startup.
+Keep these adapters here when upstream changes either client.
 
 Run `go test ./...` in engine. After Expo prebuild, run
 `gradlew :t3-private-network:assembleDebug` in apps/mobile/android.

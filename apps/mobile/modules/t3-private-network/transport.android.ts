@@ -12,10 +12,12 @@ function usesRoute(origin: string): boolean {
   return network.usesRoute(target);
 }
 
-export function fetchForOrigin(origin: string): typeof fetch {
-  if (!usesRoute(origin)) return fetch;
-  return (require("react-native/Libraries/Network/fetch") as { fetch: typeof fetch }).fetch;
-}
+export const privateFetch: typeof fetch = (input, init) => {
+  const url = input instanceof Request ? input.url : input.toString();
+  if (!usesRoute(url)) return fetch(input, init);
+  const native = require("react-native/Libraries/Network/fetch") as { fetch: typeof fetch };
+  return native.fetch(input, init);
+};
 
 // React Native streams a URI body through NetworkingModule. Expo File.upload
 // uses an independent OkHttp client and cannot reach an app-only address.

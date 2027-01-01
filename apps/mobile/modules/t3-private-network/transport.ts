@@ -1,6 +1,4 @@
-export function fetchForOrigin(_origin: string): typeof fetch {
-  return fetch;
-}
+export const privateFetch: typeof fetch = (input, init) => fetch(input, init);
 
 export type PrivateUpload = (
   url: string,

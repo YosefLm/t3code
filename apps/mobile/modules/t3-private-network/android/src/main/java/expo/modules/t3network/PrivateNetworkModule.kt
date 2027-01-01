@@ -17,6 +17,12 @@ import javax.net.SocketFactory
 import okhttp3.Dns
 import org.json.JSONObject
 
+// A socket client can predate Expo module initialization. Look up the router at dial time.
+fun okhttp3.OkHttpClient.withPrivateRoutes(): okhttp3.OkHttpClient {
+  val router = PrivateNetworkModule.socketRoute ?: return this
+  return newBuilder().also { router.apply(it) }.build()
+}
+
 class PrivateNetworkModule : Module() {
   companion object {
     @Volatile var socketRoute: CustomClientBuilder? = null
