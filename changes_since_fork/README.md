@@ -52,3 +52,30 @@ the Expo fetch client, and upgrade checks.
 ## Android network profiles
 
 See [simultaneous network profiles](09-network-profiles.md) for storage, routing and tests.
+
+## Oh My Pi (OMP)
+
+Use T3's existing local ACP provider on the server. Run `omp --version` and
+`omp acp --help` in the server account first. Merge this entry into the
+existing `providerInstances` object in the server's settings.json. Preserve
+other providers and use the full executable path if the server has a different
+PATH. In PowerShell, `(Get-Command omp.exe).Source` gives that path.
+
+```json
+{
+  "omp": {
+    "driver": "acpRegistry",
+    "displayName": "Oh My Pi (OMP)",
+    "enabled": true,
+    "config": {
+      "source": "local",
+      "commandPath": "omp",
+      "commandArgs": ["acp"]
+    }
+  }
+}
+```
+
+Select **Oh My Pi (OMP)** in a new thread on that environment. Model credentials
+stay with OMP on the server. The phone needs no OMP installation. Recheck the
+ACP handshake and model list after upgrading OMP.
